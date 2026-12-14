@@ -21,15 +21,16 @@ for address,source in flash['flash_files'].items():
  if source!=flash['partition-table']['file']:assert data[0]==0xe9 and struct.unpack_from('<H',data,12)[0]==chip_id
  (out/name).write_bytes(data);parts.append(dict(path=name,address=int(address,16),bytes=len(data),sha256=hashlib.sha256(data).hexdigest()))
 manifest=dict(board=board,chip=chip,version=version,status='built-not-device-tested',sourceCommit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=r,text=True).strip(),flashSettings=flash['flash_settings'],parts=parts)
-(out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+(out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8',newline='\n')
 (out/'README.md').write_text(
     f'# FMO candidate {board} {version}\n\n'
     f'Local candidate only. Board: {board}. Chip: {chip}.\n'
     'Flash with local esptool/Python only; do not publish to the online flasher.\n'
-    'No device-specific MAC or serial number is included.\n')
+    'No device-specific MAC or serial number is included.\n',encoding='utf-8',newline='\n')
 for f in [q for q in out.iterdir() if q.is_file()]:
     assert b'78:21:84:93:e4:ec' not in f.read_bytes(), 'MAC must not enter candidate package'
-(out/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n' for f in sorted(out.iterdir()) if f.is_file() and f.name!='SHA256SUMS' and f.suffix!='.zip'))
+(out/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n' for f in sorted(out.iterdir()) if f.is_file() and f.name!='SHA256SUMS' and f.suffix!='.zip'),encoding='utf-8',newline='\n')
+assert b'\r' not in (out/'SHA256SUMS').read_bytes(),'SHA256SUMS must stay LF so sha256sum -c works'
 archive=out/f'fmo-{board}-{version}-candidate.zip'
 with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
  for f in sorted(out.iterdir()):
