@@ -608,6 +608,11 @@ static esp_err_t dispatch(request_t*r,const char*op){
  if(!strcmp(op,"gallery_storage")||!strcmp(op,"gallery_storage_select")||!strcmp(op,"gallery_card_retry")||!strcmp(op,"gallery_card_format"))return gallery_storage(r,op);
 #ifndef CONFIG_FMO_BOARD_XINGZHI
  if(!strcmp(op,"mic_diagnostics")&&r->usb){if(!auth(r))return ESP_OK;voice_view_t v;voice_view(&v);cJSON*j=cJSON_CreateObject();cJSON_AddBoolToObject(j,"testing",v.mic_test);cJSON_AddBoolToObject(j,"tx",v.tx);cJSON_AddNumberToObject(j,"sampleRate",v.mic_rate);cJSON_AddNumberToObject(j,"adcOverflows",v.tx_adc_overflows);cJSON_AddNumberToObject(j,"clipped",v.mic_clipped);
+#if defined(CONFIG_FMO_BOARD_CORE2AWS)
+ cJSON_AddBoolToObject(j,"metricsAvailable",false); // PDM backend does not fill ADC-domain metrics.
+#else
+ cJSON_AddBoolToObject(j,"metricsAvailable",true);
+#endif
 #define MIC_METRIC(k) cJSON_AddNumberToObject(j,#k,v.mic_metrics.k)
  MIC_METRIC(minimum);MIC_METRIC(maximum);MIC_METRIC(dc);MIC_METRIC(raw_rms);MIC_METRIC(pcm_rms);MIC_METRIC(hum50_permille);MIC_METRIC(hum100_permille);MIC_METRIC(tag_errors);MIC_METRIC(codec_error);
 #undef MIC_METRIC

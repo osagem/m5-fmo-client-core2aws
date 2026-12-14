@@ -112,8 +112,10 @@ static int measure_dac_rate(void){
 }
 #elif defined(CONFIG_FMO_BOARD_XINGZHI)
 #include "boards/xingzhi/audio.inc"
-#else
+#elif defined(CONFIG_FMO_BOARD_CORE2AWS)
 #include "boards/core2/audio.inc"
+#else
+#error "No audio backend for the selected board"
 #endif
 // Count actual ADC DMA samples over multiple blocks; no samples are transmitted.
 static int measure_mic_rate(void){

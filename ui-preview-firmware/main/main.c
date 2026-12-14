@@ -806,7 +806,9 @@ void app_main(void){
 
 #ifndef CONFIG_FMO_BOARD_XINGZHI
  gpio_set_level(4,1);gpio_set_direction(4,GPIO_MODE_OUTPUT);
+#ifndef CONFIG_FMO_BOARD_CORE2AWS
  gpio_set_level(14,1);gpio_set_direction(14,GPIO_MODE_OUTPUT);
+#endif
 #endif
 #ifdef CONFIG_FMO_BOARD_CORE2AWS
  fmo_panel_detect();
