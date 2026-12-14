@@ -425,7 +425,7 @@ static void enrollment_tick(void){
  // Keep management JSON/status allocations out of the HTTP/verification peak.
  // Network timeout is bounded; voice processing does not take this lock.
  if(voice_busy()||esp_get_free_heap_size()<16000){crypto_wipe(job,sizeof(*job));free(job);xSemaphoreGive(api_lock);return;}
- cJSON*pending=cJSON_Parse(request);bool bi4tes=js(pending,"provider")&&!strcmp(js(pending,"provider"),"bi4tes");cJSON_Delete(pending);
+ cJSON*pending=cJSON_Parse(request);bool bi4tes=js(pending,"provider")&&!strcmp(js(pending,"provider"),"bi4tes");cJSON_Delete(pending);/* This poller only talks to the BH1JSS CA. A BI4TES request belongs to the other CA and would come back "none", overwriting the BH1JSS status. */if(bi4tes){crypto_wipe(job,sizeof(*job));free(job);xSemaphoreGive(api_lock);return;}
  char*reply=NULL;int used=0,code=0;bool complete=false;
  esp_http_client_config_t cfg={.url="http://fmo.bh1jss.net/m5-ca/apply",.method=HTTP_METHOD_POST,.timeout_ms=3000,.buffer_size=512,.buffer_size_tx=512,.disable_auto_redirect=true};
  esp_http_client_handle_t client=esp_http_client_init(&cfg);
@@ -437,8 +437,8 @@ static void enrollment_tick(void){
  if(same){
   if(!complete||voice_busy())snprintf(enrollment,sizeof(enrollment),"暂未领取，设备将在空闲联网时自动重试");
   else if(!shallow_json(reply))snprintf(enrollment,sizeof(enrollment),"领取内容格式错误，原证书保留");
-  else {cJSON*j=cJSON_Parse(reply);free(reply);reply=NULL;const char*state=js(j,"state");if(state&&!strcmp(state,"pending"))snprintf(enrollment,sizeof(enrollment),"申请已提交，等待管理员审核签发");
-   else if(state&&!strcmp(state,"none"))snprintf(enrollment,sizeof(enrollment),"BI4TES 尚无本机申请，请在网页提交资料");
+  else {cJSON*j=cJSON_Parse(reply);free(reply);reply=NULL;const char*state=js(j,"state");if(state&&!strcmp(state,"pending"))snprintf(enrollment,sizeof(enrollment),"BH1JSS 申请已提交，等待管理员审核签发");
+   else if(state&&!strcmp(state,"none"))snprintf(enrollment,sizeof(enrollment),"BH1JSS 体系尚无本机申请，请在网页提交资料");
    else if(state&&!strcmp(state,"need_evidence"))snprintf(enrollment,sizeof(enrollment),"请在网页补充设备照片和 FMO UID 后重新提交");
    else if(state&&!strcmp(state,"rejected"))snprintf(enrollment,sizeof(enrollment),"申请未通过，请联系管理员核实呼号");
    else if(state&&!strcmp(state,"ready")){cJSON*b=cJSON_GetObjectItemCaseSensitive(j,"bundle");const char*rootkey=js(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(b,"rootCert"),"subject"),"publicKey");const char*error=NULL;
