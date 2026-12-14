@@ -12,6 +12,8 @@
 #endif
 #ifdef CONFIG_FMO_BOARD_CORE2AWS
 #include "boards/core2/core2.h"
+#include "boards/core2/axp192.h"
+#include "panel_variant.h"
 #endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -806,6 +808,9 @@ void app_main(void){
  gpio_set_level(4,1);gpio_set_direction(4,GPIO_MODE_OUTPUT);
  gpio_set_level(14,1);gpio_set_direction(14,GPIO_MODE_OUTPUT);
 #endif
+#ifdef CONFIG_FMO_BOARD_CORE2AWS
+ fmo_panel_detect();
+#endif
  lv_init();verify_fonts();lv_port_disp_set_rotation(0);lv_port_disp_init();
  create_ui();
  const esp_timer_create_args_t ta={.callback=tick,.name="lv_tick"};esp_timer_handle_t timer;ESP_ERROR_CHECK(esp_timer_create(&ta,&timer));ESP_ERROR_CHECK(esp_timer_start_periodic(timer,1000));
@@ -822,7 +827,14 @@ void app_main(void){
 #ifdef CONFIG_FMO_BOARD_XINGZHI
  unsigned loop_now=(unsigned)(esp_timer_get_time()/1000),last_loop=atomic_load(&ui_loop_ms);if(last_loop)ui_max(&ui_loop_max_ms,loop_now-last_loop);atomic_store(&ui_loop_ms,loop_now);
 #endif
- ui_mark(1);resource_metrics_sample();int64_t now=esp_timer_get_time();uint8_t pressed=read_key_mask();if(result==ESP_OK){if(now-led_updated>=25000){voice_view_t led_voice;voice_view(&led_voice);side_leds_update(FMO_HAS_SIDE_LEDS&&breathing&&led_voice.tx,FMO_HAS_SIDE_LEDS&&breathing&&led_voice.rx,now/1000);unsigned brightness=display_idle_screen_step(&display_idle,&screen_sleep,now/1000,led_voice.tx||led_voice.rx,pressed);ui_screen_sleeping=screen_sleep.sleeping;ui_idle_seconds=(now/1000-display_idle.last_activity)/1000;ui_pressed_mask=pressed;if(brightness!=ui_backlight_percent){disp_driver_set_brightness(brightness);ui_backlight_percent=brightness;}led_updated=now;}uint8_t usable=screen_sleep.sleeping||screen_sleep.consume?0:pressed;buttons_step(&keys,page==KEY_LAYOUT?usable:key_layout_mask(ui_key_layout,usable),now/1000,page==HOME);if(now-updated>150000){
+ ui_mark(1);resource_metrics_sample();int64_t now=esp_timer_get_time();uint8_t pressed=read_key_mask();if(result==ESP_OK){if(now-led_updated>=25000){voice_view_t led_voice;voice_view(&led_voice);side_leds_update(FMO_HAS_SIDE_LEDS&&breathing&&led_voice.tx,FMO_HAS_SIDE_LEDS&&breathing&&led_voice.rx,now/1000);unsigned brightness=display_idle_screen_step(&display_idle,&screen_sleep,now/1000,led_voice.tx||led_voice.rx,pressed);ui_screen_sleeping=screen_sleep.sleeping;ui_idle_seconds=(now/1000-display_idle.last_activity)/1000;ui_pressed_mask=pressed;if(brightness!=ui_backlight_percent){
+#ifdef CONFIG_FMO_BOARD_CORE2AWS
+ axp192_set_backlight((int)brightness);
+#else
+ disp_driver_set_brightness(brightness);
+#endif
+ ui_backlight_percent=brightness;
+}led_updated=now;}uint8_t usable=screen_sleep.sleeping||screen_sleep.consume?0:pressed;buttons_step(&keys,page==KEY_LAYOUT?usable:key_layout_mask(ui_key_layout,usable),now/1000,page==HOME);if(now-updated>150000){
 #ifdef CONFIG_FMO_BOARD_XINGZHI
  int64_t refresh_start=esp_timer_get_time();
 #endif

@@ -12,6 +12,9 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#ifdef CONFIG_FMO_BOARD_CORE2AWS
+#include "panel_variant.h"
+#endif
 
 /*********************
  *      DEFINES
@@ -79,6 +82,33 @@ void ili9341_init(void)
 		{0, {0}, 0xff},
 	};
 
+#ifdef CONFIG_FMO_BOARD_CORE2AWS
+	lcd_init_cmd_t ili9342e_cmds[] = {
+		{0xDD, {0x01}, 1},
+		{0xD5, {0x00}, 1},
+		{0xB1, {0x22}, 1},
+		{0xC8, {0x38}, 1},
+		{0xCB, {0x1C}, 1},
+		{0xC9, {0x1A}, 1},
+		{0xCA, {0x1A}, 1},
+		{0xB7, {0x5A, 0x41, 0x11, 0x19}, 4},
+		{0x3A, {0x55}, 1},
+		{0x36, {0x08}, 1},
+		{0xE4, {0x04,0x08,0x11,0x06,0x12,0x07,0x3A,0x76,0x47,0x07,0x0F,0x0A,0x11,0x19,0x05}, 15},
+		{0xE5, {0x02,0x03,0x07,0x06,0x12,0x07,0x36,0x5F,0x48,0x06,0x10,0x0C,0x16,0x14,0x09}, 15},
+		{0x11, {0}, 0x80},
+		{0x29, {0}, 0x80},
+		{0, {0}, 0xff},
+	};
+	lcd_init_cmd_t *cmds = ili_init_cmds;
+	if (fmo_panel_detect() == FMO_PANEL_ILI9342E) {
+		ESP_LOGI(TAG, "using ILI9342E init list");
+		cmds = ili9342e_cmds;
+	}
+#else
+	lcd_init_cmd_t *cmds = ili_init_cmds;
+#endif
+
 	//Initialize non-SPI GPIOs
     esp_rom_gpio_pad_select_gpio(ILI9341_DC);
 	gpio_set_direction(ILI9341_DC, GPIO_MODE_OUTPUT);
@@ -98,10 +128,10 @@ void ili9341_init(void)
 
 	//Send all the commands
 	uint16_t cmd = 0;
-	while (ili_init_cmds[cmd].databytes!=0xff) {
-		ili9341_send_cmd(ili_init_cmds[cmd].cmd);
-		ili9341_send_data(ili_init_cmds[cmd].data, ili_init_cmds[cmd].databytes&0x1F);
-		if (ili_init_cmds[cmd].databytes & 0x80) {
+	while (cmds[cmd].databytes!=0xff) {
+		ili9341_send_cmd(cmds[cmd].cmd);
+		ili9341_send_data(cmds[cmd].data, cmds[cmd].databytes&0x1F);
+		if (cmds[cmd].databytes & 0x80) {
 			vTaskDelay(100 / portTICK_PERIOD_MS);
 		}
 		cmd++;
