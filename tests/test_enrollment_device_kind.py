@@ -45,7 +45,7 @@ for s3, expected in [(True, '其他 ESP32'), (False, 'M5')]:
     p = DeviceKind()
     p.feed(page)
     assert p.value == expected, (p.value, expected)
-    for accepted in ('M5', '其他 ESP32'):          # hint must list what the issuer accepts
+    for accepted in ('M5', '其他 ESP32', 'AI Passport'):   # hint must list what the issuer documents
         assert accepted in p.hint, p.hint
     assert '@FMO_WEB_ENROLL_KIND@' not in page
     branch = cmake.split('elseif(IDF_TARGET STREQUAL "esp32")')[0 if s3 else 1]
