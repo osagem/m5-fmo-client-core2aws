@@ -709,6 +709,7 @@ static esp_err_t dispatch(request_t*r,const char*op){
  if(!strcmp(op,"wifi"))return network_page(r);
  if(!strcmp(op,"reconnect"))return reconnect_page(r);
  if(!strcmp(op,"request"))return request_page(r);
+ if(!strcmp(op,"tone")){voice_tone();return success(r,"本机测试音已触发");}
  if(!strcmp(op,"certificate"))return import_page(r);
  if(!strcmp(op,"roots"))return roots_page(r);
  if(!strcmp(op,"rollback"))return rollback_page(r);

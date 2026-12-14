@@ -18,6 +18,9 @@ static bool digital_overflow(i2s_chan_handle_t ch, i2s_event_data_t *event, void
 
 static void audio_stop(void)
 {
+    // Idle loops call this every few milliseconds; bail out before touching the
+    // AXP192 so we do not write I2C and toggle the amp when nothing is running.
+    if (!digital_channel && mode < 0 && !last_pcm_feed) return;
     if (digital_channel) {
         i2s_channel_disable(digital_channel);
         i2s_del_channel(digital_channel);
@@ -55,13 +58,17 @@ static esp_err_t audio_mode(bool mic)
     } else {
         i2s_std_config_t std = {
             .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(24000),
-            .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO),
+            // 16-bit, right slot only -- the factory firmware uses
+            // I2S_CHANNEL_FMT_ONLY_RIGHT for the NS4168 and this matches it.
+            // Verified on hardware 2026-12-14: RX audio and the local test tone
+            // both play in this configuration.
+            .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO),
             .gpio_cfg = {
                 .mclk = I2S_GPIO_UNUSED, .bclk = GPIO_NUM_12, .ws = GPIO_NUM_0,
                 .dout = GPIO_NUM_2, .din = I2S_GPIO_UNUSED,
             },
         };
-        std.slot_cfg.slot_mask = I2S_STD_SLOT_LEFT;
+        std.slot_cfg.slot_mask = I2S_STD_SLOT_RIGHT;
         err = i2s_channel_init_std_mode(digital_channel, &std);
         if (err == ESP_OK) axp192_set_speaker(true);
     }
@@ -108,11 +115,17 @@ static esp_err_t digital_read(int port, void *out, size_t bytes, size_t *got, Ti
 static void play(const int16_t *pcm, int count)
 {
     int32_t output[480];
+    int16_t wire[960];
     while (count > 0) {
         int n = count > 160 ? 160 : count;
         voice_view_t v;
         voice_view(&v);
         digital_up3(&digital_tx_filter, pcm, output, n, v.muted ? 0 : v.volume);
+        for (int i = 0; i < n * 3; i++) {
+            int32_t s = output[i] >> 16;
+            if (s > 32767) s = 32767; else if (s < -32768) s = -32768;
+            wire[i] = (int16_t)s;
+        }
         int64_t now = esp_timer_get_time();
         if (pcm && last_pcm_feed) {
             uint32_t gap = now - last_pcm_feed;
@@ -122,13 +135,13 @@ static void play(const int16_t *pcm, int count)
             portEXIT_CRITICAL(&mux);
         }
         size_t done = 0;
-        esp_err_t err = i2s_channel_write(digital_channel, output, (size_t)n * 3 * sizeof(int32_t), &done, 60);
+        esp_err_t err = i2s_channel_write(digital_channel, wire, (size_t)n * 3 * sizeof(int16_t), &done, 60);
         portENTER_CRITICAL(&mux);
-        if (pcm) state.pcm_samples_written += done / (3 * sizeof(int32_t));
-        if (err != ESP_OK || done != (size_t)n * 3 * sizeof(int32_t)) state.output_errors++;
+        if (pcm) state.pcm_samples_written += done / (3 * sizeof(int16_t));
+        if (err != ESP_OK || done != (size_t)n * 3 * sizeof(int16_t)) state.output_errors++;
         portEXIT_CRITICAL(&mux);
         last_pcm_feed = pcm ? esp_timer_get_time() : 0;
-        if (err != ESP_OK || done != (size_t)n * 3 * sizeof(int32_t)) break;
+        if (err != ESP_OK || done != (size_t)n * 3 * sizeof(int16_t)) break;
         if (pcm) pcm += n;
         count -= n;
     }
