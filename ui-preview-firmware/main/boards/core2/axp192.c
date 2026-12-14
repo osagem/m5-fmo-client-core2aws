@@ -25,8 +25,16 @@ esp_err_t axp192_write(uint8_t reg, uint8_t value)
 
 void axp192_set_speaker(bool enabled)
 {
-    // GPIO2 on AXP192 controls NS4168 SPK_EN; 0x06 = floating/high, 0x05 = low.
-    axp192_write(0x93, enabled ? 0x06 : 0x05);
+    // NS4168 SPK_EN hangs on AXP192 GPIO2. 0x92 sets the pin function (bits 2:0,
+    // 0 = output) and 0x94 bit2 is its level, 1 = amplifier on -- this is what the
+    // factory firmware does via Axp192_SetGPIO2Mode/Level. 0x93 is the GPIO0-2 LDO
+    // setting and must not be used here.
+    uint8_t mode = 0;
+    if (axp192_read(0x92, &mode, 1) == ESP_OK && (mode & 0x07) != 0)
+        axp192_write(0x92, (uint8_t)(mode & 0xF8));
+    uint8_t state = 0;
+    if (axp192_read(0x94, &state, 1) == ESP_OK)
+        axp192_write(0x94, (uint8_t)(enabled ? (state | 0x04) : (state & ~0x04)));
 }
 
 void axp192_set_lcd_reset(bool high)
