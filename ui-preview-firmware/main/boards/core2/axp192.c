@@ -1,5 +1,7 @@
 #include "boards/core2/axp192.h"
 #include "boards/core2/core2_i2c.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -74,7 +76,12 @@ esp_err_t axp192_init(void)
     set_bit(0x12, 0x08, false);
 
     axp192_set_speaker(false);
+    // Hardware-reset the panel through IO4 so the init list never runs on a
+    // leftover state (boot, probe or a previous firmware).
+    axp192_set_lcd_reset(false);
+    vTaskDelay(pdMS_TO_TICKS(30));
     axp192_set_lcd_reset(true);
+    vTaskDelay(pdMS_TO_TICKS(120));
     axp192_set_backlight(100);
     // GPIO1 / green LED stays in default power indication mode (0x92=0x02, 0x9A=0xFF).
     return ESP_OK;

@@ -86,6 +86,16 @@ fmo_panel_t fmo_panel_detect(void)
 {
     if (detected != FMO_PANEL_UNKNOWN) return detected;
 
+#if defined(CONFIG_FMO_CORE2_PANEL_E)
+    detected = FMO_PANEL_ILI9342E;
+    ESP_LOGI(TAG, "panel forced ILI9342E by Kconfig (no bus probe)");
+    return detected;
+#elif defined(CONFIG_FMO_CORE2_PANEL_C)
+    detected = FMO_PANEL_ILI9342C;
+    ESP_LOGI(TAG, "panel forced ILI9342C by Kconfig (no bus probe)");
+    return detected;
+#else
+
     gpio_config_t out = {
         .pin_bit_mask = (1ULL << PANEL_SCK) | (1ULL << PANEL_MOSI) | (1ULL << PANEL_CS),
         .mode = GPIO_MODE_OUTPUT,
@@ -100,15 +110,33 @@ fmo_panel_t fmo_panel_detect(void)
     gpio_set_level(PANEL_SCK, 0);
     gpio_set_level(PANEL_MOSI, 0);
 
+    // Start from a known panel state and leave one behind: probing must not
+    // inherit or leak extended-command state into the real init sequence.
+    write_cmd(0x01, NULL, 0);
+    esp_rom_delay_us(150000);
+
     write_cmd(0xD9, (const uint8_t[]){0x00}, 1);
     write_cmd(0xDD, (const uint8_t[]){0x01}, 1);
     write_cmd(0xCB, (const uint8_t[]){0x1C}, 1);
     uint8_t k0 = read_param(0xDD, 1);
     uint8_t k1 = read_param(0xCB, 1);
     write_cmd(0xD9, (const uint8_t[]){0x00}, 1);
+
+    // 0x7f/0xff means MISO is not driven by the panel (SDO not wired): the
+    // variant cannot be told apart on the bus, so do not touch C8h/VCOM.
+    if (k0 == 0x7F || k0 == 0xFF || k0 == 0x00 || k1 == 0x7F || k1 == 0xFF) {
+        ESP_LOGW(TAG, "ILI9342 read-back unusable (DDh:%02x CBh:%02x, MISO floating); falling back to ILI9342C", k0, k1);
+        write_cmd(0x01, NULL, 0);
+        esp_rom_delay_us(150000);
+        detected = FMO_PANEL_ILI9342C;
+        return detected;
+    }
+
     if (k0 == 0x01 && k1 == 0x1C) {
         detected = FMO_PANEL_ILI9342E;
         ESP_LOGI(TAG, "ILI9342 read-back DDh:%02x CBh:%02x -> ILI9342E", k0, k1);
+        write_cmd(0x01, NULL, 0);
+        esp_rom_delay_us(150000);
         return detected;
     }
 
@@ -116,6 +144,8 @@ fmo_panel_t fmo_panel_detect(void)
     uint8_t k2 = read_param(0xD3, 2);
     uint8_t k3 = read_param(0xD3, 3);
     write_cmd(0xD9, (const uint8_t[]){0x00}, 1);
+    write_cmd(0x01, NULL, 0);
+    esp_rom_delay_us(150000);
     if (k2 == 0x13 && k3 == 0x42) {
         detected = FMO_PANEL_ILI9342C;
         ESP_LOGI(TAG, "ILI9342 read-back DDh:%02x CBh:%02x ID4:%02x%02x -> ILI9342C", k0, k1, k2, k3);
@@ -125,6 +155,7 @@ fmo_panel_t fmo_panel_detect(void)
     ESP_LOGW(TAG, "ILI9342 read-back DDh:%02x CBh:%02x ID4:%02x%02x -> unknown, assuming ILI9342C", k0, k1, k2, k3);
     detected = FMO_PANEL_ILI9342C;
     return detected;
+#endif
 }
 
 fmo_panel_t fmo_panel_variant(void) { return detected; }
